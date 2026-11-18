@@ -1,5 +1,16 @@
 import { describe, test, expect, afterAll } from "bun:test";
 const enabled = process.env.BUILDGRID_INTEGRATION === "1";
+if (
+  enabled &&
+  (!process.env.DATABASE_URL ||
+    !new URL(process.env.DATABASE_URL).pathname.startsWith(
+      "/buildgrid_test_",
+    ) ||
+    process.env.WORKER_ENABLED !== "false")
+)
+  throw new Error(
+    "Integration tests require an isolated database. Use bun run test:integration.",
+  );
 describe.skipIf(!enabled)("PostgreSQL API and worker integration", () => {
   let cleanup: (() => Promise<void>) | undefined;
   afterAll(async () => {
@@ -44,6 +55,21 @@ describe.skipIf(!enabled)("PostgreSQL API and worker integration", () => {
         headers: { cookie: auth, origin, "content-type": "application/json" },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
+    const { startPresence } =
+      await import("../apps/worker/src/logging/presence");
+    const stopPresence = await startPresence("integration-presence");
+    try {
+      const health = (await (await request("/analytics")).json()) as {
+        worker: { state: string };
+      };
+      expect(health.worker.state).toBe("online");
+    } finally {
+      await stopPresence();
+    }
+    const offline = (await (await request("/analytics")).json()) as {
+      worker: { state: string };
+    };
+    expect(offline.worker.state).toBe("disabled");
     const created = await request("/projects", "POST", {
       name: "Integration project",
     });
@@ -108,8 +134,10 @@ describe.skipIf(!enabled)("PostgreSQL API and worker integration", () => {
         removed++;
       },
     });
-    const [failed] = await sql`SELECT status FROM builds WHERE id=${buildId}`;
+    const [failed] =
+      await sql`SELECT status,error FROM builds WHERE id=${buildId}`;
     expect(failed.status).toBe("FAILED");
+    expect(failed.error).toBe("Step failed: Install");
     expect(removed).toBe(1);
     const next = await enqueue(id, "b".repeat(40));
     await claim("stale-worker");

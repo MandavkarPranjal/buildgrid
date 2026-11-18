@@ -240,7 +240,10 @@ app.post("/api/projects/:id/members", async (c) => {
   const id = c.req.param("id");
   await access(id, c.get("userId"), "manage");
   const data = z
-    .object({ email: z.email(), role: z.enum(["DEVELOPER", "VIEWER"]) })
+    .object({
+      email: z.string().trim().toLowerCase().pipe(z.email()),
+      role: z.enum(["DEVELOPER", "VIEWER"]),
+    })
     .parse(await c.req.json());
   const [u] = await db.select().from(user).where(eq(user.email, data.email));
   if (!u)
@@ -414,9 +417,22 @@ app.get("/api/analytics", async (c) => {
     await sql`SELECT count(*)::int AS total,count(*) FILTER(WHERE status='SUCCESS')::int AS successful,count(*) FILTER(WHERE status IN ('FAILED','TIMED_OUT'))::int AS failed,coalesce(avg(extract(epoch FROM finished_at-started_at)),0)::float AS "averageDuration",coalesce(avg(extract(epoch FROM started_at-created_at)),0)::float AS "averageQueue",coalesce(sum(estimated_cost),0)::float AS "estimatedCost" FROM builds WHERE project_id IN (SELECT project_id FROM project_members WHERE user_id=${c.get("userId")})`;
   const daily =
     await sql`SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,count(*)::int AS builds,count(*) FILTER(WHERE status='SUCCESS')::int AS successful FROM builds WHERE project_id IN(SELECT project_id FROM project_members WHERE user_id=${c.get("userId")}) AND created_at>now()-interval '30 days' GROUP BY 1 ORDER BY 1`;
+  const [presence] =
+    await sql`SELECT max(heartbeat_at) AS "heartbeatAt" FROM worker_leases WHERE id LIKE 'worker:%' AND heartbeat_at > now()-interval '35 seconds'`;
+  const [queue] =
+    await sql`SELECT count(*) FILTER(WHERE status='QUEUED')::int AS queued,count(*) FILTER(WHERE status IN('PROVISIONING','RUNNING','COLLECTING'))::int AS active FROM builds WHERE project_id IN (SELECT project_id FROM project_members WHERE user_id=${c.get("userId")})`;
   return c.json({
     ...row,
     daily,
+    queue,
+    worker: {
+      state: presence.heartbeatAt
+        ? "online"
+        : env.WORKER_ENABLED === "true"
+          ? "offline"
+          : "disabled",
+      heartbeatAt: presence.heartbeatAt,
+    },
     workerEnabled: env.WORKER_ENABLED === "true",
   });
 });

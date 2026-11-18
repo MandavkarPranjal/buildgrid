@@ -20,16 +20,21 @@ Open http://localhost:3000 and register an account (password minimum: 12 charact
 ```bash
 bun run check
 bun run test
-bun run test:integration  # dedicated migrated PostgreSQL database, no cloud calls
+bun run test:integration  # creates, migrates, and drops an isolated test database
 bun run test:e2e         # dedicated database; creates persistent test accounts/projects
 bun run build
-# Production: run each as a separate supervised process from repository root
+bun run start  # production processes; supervise with your service manager
+# Alternatively, production: run each as a separate supervised process from repository root
 bun run apps/api/src/index.ts
 bun run apps/worker/src/index.ts
 bun run --cwd apps/web start
 ```
 
-Use a dedicated test database; the integration suite requires an otherwise idle queue. The suite cleans its fixture project and accounts. E2E records remain for inspection. Playwright requires its Chromium browser (`bunx playwright install chromium`). Ordinary Bun tests never create cloud resources.
+The integration script creates a temporary PostgreSQL database, migrates it, runs mocked worker tests, and drops it in a finally block. Its database role needs CREATEDB permission. Fixtures never enter the live database queue. E2E records remain for inspection. Playwright requires its Chromium browser (`bunx playwright install chromium`). Ordinary Bun tests never create cloud resources.
+
+## Add teammates
+
+Each teammate first registers at your private BuildGrid URL. As a project owner, open **Team**, select the project, enter their registered email, choose **Developer** (run builds and inspect results) or **Viewer** (inspect results), and click **Add teammate**. The member list lets owners change roles or remove access. Membership is project-specific; no invitation email is sent.
 
 ## Configuration
 
@@ -62,11 +67,12 @@ The estimate reserves each admitted build's maximum configured duration. It is d
 - Daytona SDK adapter, Bun availability check, exact commit checkout, ordered steps, command-completion logs, cleanup and disabled-by-default execution.
 - Persistent SSE log delivery, search, downloads, automatic scrolling, known-secret redaction, 1 MiB persisted output limit.
 - Individual artifact files (no archive extraction), local opaque storage keys, SHA-256 validation, authorized download, seven-day retention.
-- Database-driven dashboard, build history, pipeline editor, artifacts, team controls and analytics with empty/error states.
+- Database-driven dashboard, searchable build history with project/status filters, pipeline editor, artifacts, team controls and analytics with empty/error states.
+- Live worker presence distinct from build leases, recorded failure reasons, accurate terminal step states, and project commit preview.
 
 ## Limits and release status
 
-This is an initial MVP implementation, **not a production certification**. Real Daytona behavior has not been exercised; no credits have been spent. Review [security and operations](docs/operations.md) before deployment. Worker recovery conservatively fails interrupted builds rather than rerunning repository code. Configuration comes from the dashboard and is snapshotted; automatic loading of repository `buildgrid.json` is not implemented. No automatic retries, private repositories, GitHub App installation, email verification/recovery delivery, ownership transfer, or hard deletion. Settings are administrator environment configuration. Project rename is available through the PATCH API. Polling is bounded to five due repositories per loop and no more often than every five minutes per repository; large installations need a global API request budget. API pagination is limited to the latest 100 builds. Commands return output after completion rather than streaming from Daytona. All-time analytics include cancelled attempts in totals.
+This is an initial MVP implementation, **not a production certification**. Daytona snapshot creation, SDK authentication, one live Bun pipeline, and sandbox deletion have been verified for this installation. Broader provider failure and recovery testing remains pending. See [Daytona setup](docs/daytona-setup.md) for the configured snapshot and credential lifecycle. Review [security and operations](docs/operations.md) before deployment. Worker recovery conservatively fails interrupted builds rather than rerunning repository code. Configuration comes from the dashboard and is snapshotted; automatic loading of repository `buildgrid.json` is not implemented. No automatic retries, private repositories, GitHub App installation, email verification/recovery delivery, ownership transfer, or hard deletion. Settings are administrator environment configuration. Project rename is available through the PATCH API. Polling is bounded to five due repositories per loop and no more often than every five minutes per repository; large installations need a global API request budget. API pagination is limited to the latest 100 builds. Commands return output after completion rather than streaming from Daytona. All-time analytics include cancelled attempts in totals.
 
 ## Documentation
 

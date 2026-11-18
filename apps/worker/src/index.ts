@@ -5,6 +5,7 @@ import { DaytonaProvider } from "./runners/daytona";
 import { execute } from "./runners/execute";
 import { recover } from "./recovery";
 import { prune } from "./artifacts";
+import { startPresence } from "./logging/presence";
 import { poll } from "./scheduler/poll";
 if (env.WORKER_ENABLED !== "true") {
   console.log("Worker disabled. No sandbox calls or builds will execute.");
@@ -20,6 +21,7 @@ if (env.WORKER_ENABLED !== "true") {
     );
   const provider = new DaytonaProvider();
   const workerId = crypto.randomUUID();
+  const stopPresence = await startPresence(workerId);
   let stop = false;
   process.on("SIGTERM", () => {
     stop = true;
@@ -45,5 +47,6 @@ if (env.WORKER_ENABLED !== "true") {
       await Bun.sleep(5000);
     }
   }
+  await stopPresence();
   await sql.end();
 }

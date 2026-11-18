@@ -1,5 +1,7 @@
 # Local verification — 18 November 2026
 
+This report records the initial application verification, before cloud configuration. Subsequent snapshot creation and SDK authentication are documented in [Daytona setup](daytona-setup.md).
+
 Verified with Bun 1.4.4 and a project-local PostgreSQL 18.7 instance on 127.0.0.1:55432. PostgreSQL and matching OpenSSL libraries were extracted into ignored `var/postgres-bin/`; no system package or service was changed. This development cluster uses loopback trust authentication. Use password authentication and the documented database configuration for deployment.
 
 - Frozen Bun install: passed; Monaco assets copied locally by a Bun postinstall script.

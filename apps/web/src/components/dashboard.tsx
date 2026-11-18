@@ -1,5 +1,8 @@
 "use client";
 import Link from "next/link";
+import { BuildHistory, BuildTable, StatusBadge } from "./build-history";
+import { buildDuration, stepState, type Build } from "../lib/builds";
+import { TeamManagement } from "./team-management";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +18,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import {
+  XCircle,
   Blocks,
   LayoutDashboard,
   FolderGit2,
@@ -54,18 +58,6 @@ type Project = {
   role: string;
   archived: boolean;
 };
-type Build = {
-  id: string;
-  projectId: string;
-  projectName: string;
-  status: string;
-  commitSha: string;
-  branch: string;
-  createdAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-  estimatedCost: number;
-};
 type Analytics = {
   total: number;
   successful: number;
@@ -75,6 +67,11 @@ type Analytics = {
   estimatedCost: number;
   daily: { day: string; builds: number; successful: number }[];
   workerEnabled: boolean;
+  worker: {
+    state: "online" | "offline" | "disabled";
+    heartbeatAt: string | null;
+  };
+  queue: { queued: number; active: number };
 };
 const nav = [
   { url: "/", title: "Overview", icon: LayoutDashboard },
@@ -85,18 +82,7 @@ const nav = [
   { url: "/team", title: "Team", icon: Users },
   { url: "/settings", title: "Settings", icon: Settings },
 ];
-const duration = (b: Build) =>
-  b.startedAt && b.finishedAt
-    ? `${Math.round((+new Date(b.finishedAt) - +new Date(b.startedAt)) / 1000)}s`
-    : "—";
-function Badge({ status }: { status: string }) {
-  return (
-    <span className={`badge ${status.toLowerCase()}`}>
-      <span />
-      {status.toLowerCase().replaceAll("_", " ")}
-    </span>
-  );
-}
+const Badge = StatusBadge;
 function Empty({
   title,
   children,
@@ -110,54 +96,6 @@ function Empty({
       <h3>{title}</h3>
       <p>{children}</p>
     </div>
-  );
-}
-function BuildTable({ rows }: { rows: Build[] }) {
-  return rows.length ? (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Build / project</th>
-            <th>Status</th>
-            <th>Commit</th>
-            <th>Duration</th>
-            <th>Created</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((b) => (
-            <tr key={b.id}>
-              <td>
-                <Link href={`/builds/${b.id}`} className="row-title">
-                  {b.projectName}
-                  <small>#{b.id.slice(0, 8)}</small>
-                </Link>
-              </td>
-              <td>
-                <Badge status={b.status} />
-              </td>
-              <td>
-                <code>{b.commitSha.slice(0, 7)}</code>
-                <small>{b.branch}</small>
-              </td>
-              <td className="mono">{duration(b)}</td>
-              <td>{new Date(b.createdAt).toLocaleString()}</td>
-              <td>
-                <Link aria-label="Open build" href={`/builds/${b.id}`}>
-                  <ArrowUpRight size={16} />
-                </Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  ) : (
-    <Empty title="Your first build starts here">
-      Create a project, approve its repository, and run a pipeline.
-    </Empty>
   );
 }
 export function Dashboard() {
@@ -246,9 +184,13 @@ export function Dashboard() {
         </nav>
         <div className="sidebar-bottom">
           <div className="connection">
-            <span className="dot" />
-            Application authentication
-            <small>Private networking via Tailscale</small>
+            <span
+              className={`dot ${a?.worker?.state !== "online" ? "offline" : ""}`}
+            />
+            Worker {a?.worker?.state ?? "checking"}
+            <small>
+              {a?.queue?.active ?? 0} active · {a?.queue?.queued ?? 0} queued
+            </small>
           </div>
           <button
             className="profile"
@@ -300,11 +242,22 @@ export function Dashboard() {
                           : "Manage your private development workspace."}
               </p>
             </div>
-            <Button asChild>
-              <Link href="/projects">
-                <Plus size={15} /> Create a project
-              </Link>
-            </Button>
+            {(section === "overview" || section === "projects") && !detailId ? (
+              <Button asChild>
+                <Link href="/projects">
+                  <Plus size={15} /> Create a project
+                </Link>
+              </Button>
+            ) : (
+              <span className="page-context">
+                <span
+                  className={`dot ${a?.worker?.state !== "online" ? "offline" : ""}`}
+                />
+                {a?.worker?.state === "online"
+                  ? "Worker connected"
+                  : "Worker unavailable"}
+              </span>
+            )}
           </div>
           {(error || projects.error || builds.error || analytics.error) && (
             <div role="alert" className="alert">
@@ -319,24 +272,25 @@ export function Dashboard() {
           )}
           {section === "overview" && (
             <>
-              <div className="notice">
-                <span className="notice-icon">
-                  <Terminal size={18} />
-                </span>
-                <div>
-                  <strong>
-                    {a?.workerEnabled
-                      ? "Build worker enabled"
-                      : "Ready when you are"}
-                  </strong>
-                  <p>
-                    {a?.workerEnabled
-                      ? "Builds execute in isolated Daytona sandboxes."
-                      : "Cloud execution is disabled. Configure a reviewed Bun snapshot before enabling the worker."}
-                  </p>
-                </div>
+              <div
+                className={`runtime-strip ${a?.worker?.state === "online" ? "healthy" : "attention"}`}
+              >
+                <span
+                  className={`dot ${a?.worker?.state !== "online" ? "offline" : ""}`}
+                />
+                <strong>
+                  {a?.worker?.state === "online"
+                    ? "Execution ready"
+                    : a?.worker?.state === "offline"
+                      ? "Worker offline"
+                      : a?.worker?.state === "disabled"
+                        ? "Execution paused"
+                        : "Checking worker"}
+                </strong>
+                <span>{a?.queue?.active ?? 0} active</span>
+                <span>{a?.queue?.queued ?? 0} queued</span>
                 <Link href="/settings">
-                  View setup <ArrowUpRight size={15} />
+                  Instance status <ArrowUpRight size={14} />
                 </Link>
               </div>
               <div className="metrics">
@@ -471,9 +425,19 @@ export function Dashboard() {
                     key={p.id}
                   >
                     <FolderGit2 size={25} />
-                    <Badge status={p.archived ? "ARCHIVED" : p.role} />
+                    <Badge
+                      status={
+                        p.archived
+                          ? "ARCHIVED"
+                          : (bs.find((b) => b.projectId === p.id)?.status ??
+                            "NO BUILDS")
+                      }
+                    />
                     <h2>{p.name}</h2>
-                    <p>{p.description || "No description yet"}</p>
+                    <p>{p.description || "Bun pipeline"}</p>
+                    <small className="project-access">
+                      {p.role.toLowerCase()} access
+                    </small>
                     <span>
                       Open project <ArrowUpRight size={15} />
                     </span>
@@ -514,9 +478,7 @@ export function Dashboard() {
             </div>
           )}
           {section === "builds" && !detailId && (
-            <div className="panel">
-              <BuildTable rows={bs} />
-            </div>
+            <BuildHistory rows={bs} projects={ps} />
           )}
           {section === "builds" && detailId && (
             <BuildDetail id={detailId} act={act} />
@@ -555,29 +517,7 @@ export function Dashboard() {
               </p>
             </>
           )}
-          {section === "team" && (
-            <div className="panel">
-              <div className="panel-heading">
-                <h2>Project access</h2>
-              </div>
-              {ps.map((p) => (
-                <Link
-                  className="project-row"
-                  href={`/projects/${p.id}`}
-                  key={p.id}
-                >
-                  <Users size={19} />
-                  <div>
-                    {p.name}
-                    <small>
-                      Your role: {p.role}. Manage members inside the project.
-                    </small>
-                  </div>
-                  <ArrowUpRight size={16} />
-                </Link>
-              ))}
-            </div>
-          )}
+          {section === "team" && <TeamManagement projects={ps} />}
           {section === "settings" && (
             <div className="panel settings">
               <h2>Instance settings</h2>
@@ -585,7 +525,9 @@ export function Dashboard() {
                 <dt>Authentication</dt>
                 <dd>Email and password · Better Auth</dd>
                 <dt>Cloud execution</dt>
-                <dd>{a?.workerEnabled ? "Enabled" : "Disabled"}</dd>
+                <dd>
+                  {a?.worker?.state ?? "Checking"} · based on worker heartbeat
+                </dd>
                 <dt>Concurrency</dt>
                 <dd>1 sandbox</dd>
                 <dt>Maximum build duration</dt>
@@ -765,7 +707,22 @@ function ProjectDetail({
         `/projects/${id}/members`,
       ),
   });
+  const router = useRouter();
+  const [saved, setSaved] = useState(false);
   const [config, setConfig] = useState<string>();
+  const commit = useQuery({
+    queryKey: [
+      "commit",
+      id,
+      q.data?.repository?.url,
+      q.data?.repository?.branch,
+    ],
+    queryFn: () =>
+      api<{ sha: string; commit: { message: string } }>(
+        `/projects/${id}/commit`,
+      ),
+    enabled: !!q.data?.repository,
+  });
   if (q.error) return <p role="alert">{q.error.message}</p>;
   if (!q.data) return <p>Loading project…</p>;
   const d = q.data;
@@ -780,9 +737,20 @@ function ProjectDetail({
         <p>{d.project.description}</p>
         <div className="actions">
           <Button
-            disabled={pending || d.role === "VIEWER" || d.project.archived}
+            disabled={
+              pending ||
+              d.role === "VIEWER" ||
+              d.project.archived ||
+              !d.repository
+            }
             onClick={() =>
-              void act(() => api(`/projects/${id}/builds`, send("POST")))
+              void act(async () => {
+                const build = await api<{ id: string }>(
+                  `/projects/${id}/builds`,
+                  send("POST"),
+                );
+                router.push(`/builds/${build.id}`);
+              })
             }
           >
             <Play size={15} /> Run build
@@ -803,6 +771,31 @@ function ProjectDetail({
             </Button>
           )}
         </div>
+      </div>
+      <div className="project-source">
+        {d.repository ? (
+          <>
+            <GitBranch size={15} />
+            <span>{d.repository.branch}</span>
+            {commit.data ? (
+              <>
+                <code>{commit.data.sha.slice(0, 7)}</code>
+                <span className="commit-message">
+                  {commit.data.commit.message.split("\n")[0]}
+                </span>
+              </>
+            ) : (
+              <span>{commit.error?.message || "Resolving latest commit…"}</span>
+            )}
+          </>
+        ) : (
+          <>
+            <FolderGit2 size={16} />
+            <span>
+              Connect and approve a public repository below to enable builds.
+            </span>
+          </>
+        )}
       </div>
       <form
         className="panel form-row"
@@ -863,7 +856,10 @@ function ProjectDetail({
           language="json"
           theme="vs-dark"
           value={config ?? JSON.stringify(d.pipeline.config, null, 2)}
-          onChange={setConfig}
+          onChange={(value) => {
+            setConfig(value);
+            setSaved(false);
+          }}
           options={{
             readOnly: !owner,
             editContext: false,
@@ -876,7 +872,13 @@ function ProjectDetail({
         />
         {owner && (
           <div className="editor-actions">
-            <span>Commands execute only inside an isolated sandbox.</span>
+            <span role={saved ? "status" : undefined}>
+              {saved
+                ? "Pipeline saved."
+                : config !== undefined
+                  ? "Unsaved configuration changes"
+                  : "Pipeline configuration is up to date"}
+            </span>
             <Button
               disabled={pending}
               onClick={() =>
@@ -885,6 +887,7 @@ function ProjectDetail({
                     JSON.parse(config ?? JSON.stringify(d.pipeline.config)),
                   );
                   await api(`/projects/${id}/pipeline`, send("PUT", parsed));
+                  setSaved(true);
                 })
               }
             >
@@ -967,6 +970,7 @@ function BuildDetail({
         steps: {
           id: string;
           name: string;
+          position: number;
           exit_code: number | null;
           started_at: string;
           finished_at: string | null;
@@ -1033,27 +1037,47 @@ function BuildDetail({
         >
           <Square size={13} /> Cancel build
         </Button>
-        {d.build.error && <p role="alert">{d.build.error}</p>}
+        <dl className="build-metadata">
+          <div>
+            <dt>Duration</dt>
+            <dd>{buildDuration(d.build)}</dd>
+          </div>
+          <div>
+            <dt>Queued</dt>
+            <dd>{new Date(d.build.createdAt).toLocaleString()}</dd>
+          </div>
+          <div>
+            <dt>Estimated compute</dt>
+            <dd>${d.build.estimatedCost.toFixed(4)}</dd>
+          </div>
+        </dl>
+        {d.build.error && (
+          <p className="alert" role="alert">
+            {d.build.error}
+          </p>
+        )}
       </div>
       <div className="step-list">
         {d.build.config.steps.map((s, i) => {
-          const run = d.steps.find((r) => r.name === s.name);
+          const run = d.steps.find((r) => r.position === i);
+          const state = stepState(run, d.build.status);
           return (
-            <div className="panel step" key={i}>
+            <div className={`panel step step-${state.toLowerCase()}`} key={i}>
               <span>
-                {run?.exit_code === 0 ? (
+                {state === "Passed" ? (
                   <Check size={16} />
+                ) : state === "Failed" || state === "Interrupted" ? (
+                  <XCircle size={16} />
                 ) : (
                   <Clock size={16} />
                 )}
               </span>
               <strong>{s.name}</strong>
               <small>
-                {run
-                  ? run.exit_code === null
-                    ? "Running"
-                    : `Exit ${run.exit_code}`
-                  : "Waiting"}
+                {state}
+                {run?.exit_code != null && run.exit_code !== 0
+                  ? ` · exit ${run.exit_code}`
+                  : ""}
               </small>
             </div>
           );

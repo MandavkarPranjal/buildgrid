@@ -4,6 +4,7 @@ import {
   pipelineSchema,
   estimatedCost,
   repositoryUrl,
+  redact,
 } from "@buildgrid/shared";
 import type { Job } from "@buildgrid/pipeline-engine";
 import type { RunnerProvider, SandboxRunner } from "./daytona";
@@ -14,6 +15,7 @@ export async function execute(job: Job, provider: RunnerProvider) {
   let sandbox: SandboxRunner | undefined;
   let final: "SUCCESS" | "FAILED" | "CANCELLED" | "TIMED_OUT" = "FAILED";
   let exitCode = 1;
+  let failureReason: string | null = null;
   const start = Date.now();
   const deadline =
     start + pipelineSchema.parse(job.config).timeoutMinutes * 60000;
@@ -26,7 +28,7 @@ export async function execute(job: Job, provider: RunnerProvider) {
       await sql`UPDATE worker_leases SET heartbeat_at=now() WHERE id=${job.id}`;
       const [b] =
         await sql`SELECT cancel_requested FROM builds WHERE id=${job.id}`;
-      if (b?.cancel_requested || Date.now() > deadline) {
+      if (!interrupted && (b?.cancel_requested || Date.now() > deadline)) {
         interrupted = true;
         final = b?.cancel_requested ? "CANCELLED" : "TIMED_OUT";
         if (sandbox) await sandbox.remove();
@@ -102,7 +104,13 @@ export async function execute(job: Job, provider: RunnerProvider) {
   } catch (e) {
     if (Date.now() > deadline && (final as string) !== "CANCELLED")
       final = "TIMED_OUT";
-    await log(e instanceof Error ? e.message : "Build failed");
+    failureReason = redact(e instanceof Error ? e.message : "Build failed", [
+      env.BETTER_AUTH_SECRET,
+      env.DATABASE_URL,
+      process.env.DAYTONA_API_KEY || "",
+      process.env.GITHUB_TOKEN || "",
+    ]);
+    await log(failureReason);
   } finally {
     clearInterval(monitor);
     let cleaned = false;
@@ -113,10 +121,11 @@ export async function execute(job: Job, provider: RunnerProvider) {
       } catch (e) {
         await log("Sandbox cleanup failed; reconciliation will retry");
         final = "FAILED";
+        failureReason = "Sandbox cleanup failed; reconciliation will retry";
       }
     }
     await sql`UPDATE build_attempts SET finished_at=now(),cleaned_at=${cleaned ? new Date().toISOString() : null}::timestamptz WHERE build_id=${job.id} AND finished_at IS NULL`;
-    await sql`UPDATE builds SET status=${final},exit_code=${exitCode},finished_at=now(),estimated_cost=${estimatedCost((Date.now() - start) / 1000, env.ESTIMATED_HOURLY_RATE)} WHERE id=${job.id}`;
+    await sql`UPDATE builds SET status=${final},error=${failureReason},exit_code=${exitCode},finished_at=now(),estimated_cost=${estimatedCost((Date.now() - start) / 1000, env.ESTIMATED_HOURLY_RATE)} WHERE id=${job.id}`;
     await sql`DELETE FROM worker_leases WHERE id=${job.id}`;
   }
 }

@@ -12,12 +12,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "bun test packages tests/integration.test.ts",
-    "test:integration": "BUILDGRID_INTEGRATION=1 bun test tests/integration.test.ts",
+    "test:integration": "bun scripts/test-integration.ts",
     "test:e2e": "bunx playwright test",
     "build": "bun run --cwd apps/web build",
     "db:generate": "bunx drizzle-kit generate --config packages/db/drizzle.config.ts",
     "db:migrate": "bunx drizzle-kit migrate --config packages/db/drizzle.config.ts",
-    "postinstall": "bun scripts/prepare.ts"
+    "postinstall": "bun scripts/prepare.ts",
+    "start": "bun scripts/start.ts"
   },
   "devDependencies": {
     "@playwright/test": "latest",
