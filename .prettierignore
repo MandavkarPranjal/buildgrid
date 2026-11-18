@@ -1,0 +1,7 @@
+bun.lock
+node_modules
+.next
+var
+packages/db/migrations/meta
+
+examples/bun-demo/bun.lock

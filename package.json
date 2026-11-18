@@ -1,0 +1,56 @@
+{
+  "name": "buildgrid",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "check": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "bun test packages tests/integration.test.ts",
+    "test:integration": "BUILDGRID_INTEGRATION=1 bun test tests/integration.test.ts",
+    "test:e2e": "bunx playwright test",
+    "build": "bun run --cwd apps/web build",
+    "db:generate": "bunx drizzle-kit generate --config packages/db/drizzle.config.ts",
+    "db:migrate": "bunx drizzle-kit migrate --config packages/db/drizzle.config.ts",
+    "postinstall": "bun scripts/prepare.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "latest",
+    "@types/bun": "latest",
+    "@types/node": "26.6.6",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "drizzle-kit": "latest",
+    "prettier": "latest",
+    "typescript": "latest"
+  },
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.25",
+    "@daytona/sdk": "0.232.0",
+    "@monaco-editor/react": "4.7.0",
+    "@radix-ui/react-slot": "1.5.0",
+    "@tailwindcss/postcss": "4.3.5",
+    "@tanstack/react-query": "5.108.0",
+    "better-auth": "1.7.25",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.19",
+    "lucide-react": "1.74.0",
+    "monaco-editor": "0.57.0",
+    "next": "16.4.6",
+    "postgres": "4.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.0",
+    "tailwind-merge": "3.7.0",
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7"
+  },
+  "packageManager": "bun@1.4.4"
+}

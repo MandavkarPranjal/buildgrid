@@ -1,0 +1,4 @@
+[install]
+exact = true
+[test]
+timeout = 15000

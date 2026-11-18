@@ -1,0 +1,12 @@
+{
+  "name": "@buildgrid/web",
+  "private": true,
+  "scripts": {
+    "dev": "bun --bun next dev --hostname 127.0.0.1",
+    "build": "bun --bun next build",
+    "start": "bun --bun next start --hostname 127.0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Demo CI",
+  "runtime": "bun",
+  "timeoutMinutes": 5,
+  "steps": [
+    { "name": "Install", "run": "bun install --frozen-lockfile" },
+    { "name": "Test", "run": "bun test" },
+    { "name": "Build", "run": "bun run build" }
+  ],
+  "artifacts": ["dist/**"]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "bun-demo",
+  "private": true,
+  "scripts": {
+    "typecheck": "bunx tsc --noEmit",
+    "test": "bun test",
+    "build": "bun build src/index.ts --outdir dist --target bun"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "@types/bun": "1.4.4"
+  }
+}
