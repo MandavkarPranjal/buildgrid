@@ -105,6 +105,81 @@ test("register, create project, edit pipeline, inspect history, and manage teamm
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("row")).toHaveCount(3);
   await page.unroute(/\/api\/builds$/);
+
+  // Sandbox provisioning is intercepted so this workflow never consumes cloud credits.
+  const projectDetail = await (
+    await page.request.get(`/api/projects/${projectId}`)
+  ).json();
+  const detailUrl = new RegExp(`/api/projects/${projectId}$`);
+  const createUrl = new RegExp(`/api/projects/${projectId}/builds$`);
+  const sandboxUrl = /\/api\/sandboxes$/;
+  let queuedSandbox = false;
+  await page.route(detailUrl, (route) =>
+    route.fulfill({
+      json: {
+        ...projectDetail,
+        repository: {
+          url: "https://github.com/oven-sh/bun",
+          branch: "main",
+          approved: true,
+          polling: false,
+        },
+      },
+    }),
+  );
+  await page.route(sandboxUrl, (route) =>
+    route.fulfill({
+      json: queuedSandbox
+        ? [
+            {
+              ...fixture,
+              buildId: "sandbox-test-build",
+              status: "QUEUED",
+              sandboxId: null,
+              cleanedAt: null,
+            },
+          ]
+        : [],
+    }),
+  );
+  await page.route(createUrl, (route) => {
+    queuedSandbox = true;
+    return route.fulfill({ status: 201, json: { id: "sandbox-test-build" } });
+  });
+  await page.goto("/sandboxes");
+  await expect(
+    page.getByRole("heading", { name: "Create build sandbox" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "No sandbox runs yet" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Create sandbox & run build" })
+    .click();
+  await expect(page.getByRole("status")).toContainText("Build queued");
+  await expect(
+    page.getByRole("link", { name: "View build", exact: true }),
+  ).toHaveAttribute("href", "/builds/sandbox-test-build");
+  expect(queuedSandbox).toBe(true);
+  await page.route(/\/api\/projects$/, (route) =>
+    route.fulfill({
+      json: userProjects.map((p: { id: string }) => ({ ...p, role: "VIEWER" })),
+    }),
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Create sandbox & run build" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("Your Viewer role can inspect sandbox history.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await page.unroute(/\/api\/projects$/);
+  await page.unroute(detailUrl);
+  await page.unroute(createUrl);
+  await page.unroute(sandboxUrl);
+  await page.goto("/team");
   const teammateEmail = `teammate-${Date.now()}@example.com`;
   const teammateClient = await request.newContext({
     baseURL: "http://localhost:3000",

@@ -36,6 +36,12 @@ The integration script creates a temporary PostgreSQL database, migrates it, run
 
 Each teammate first registers at your private BuildGrid URL. As a project owner, open **Team**, select the project, enter their registered email, choose **Developer** (run builds and inspect results) or **Viewer** (inspect results), and click **Add teammate**. The member list lets owners change roles or remove access. Membership is project-specific; no invitation email is sent.
 
+## Create a CI sandbox
+
+Open **Sandboxes**, choose a project with an approved repository and saved pipeline, and click **Create sandbox & run build**. Owners and Developers can submit builds; Viewers can inspect sandbox history. Submission enters the existing FIFO queue. When the worker claims the build, it provisions a fresh private CPU sandbox, executes the saved pipeline at an immutable commit, and deletes the sandbox afterward. Creation uses Daytona credits and remains subject to the daily build/spend limits. Builds for an already-recorded project/commit are rejected by the current duplicate policy.
+
+The history separates execution status from resource lifecycle: Queued, Provisioning, In use, Deleted, Not created, or Cleanup pending. Deleted means a cleanup timestamp was recorded; Cleanup pending remains visible if a terminal build has an unconfirmed deletion. These sandboxes are temporary CI environments, not independent interactive workspaces. No new database migration is needed; the page reads existing builds and build attempts.
+
 ## Configuration
 
 Bun loads `.env` from the root; launch the root scripts from this directory. Restart processes after configuration changes.

@@ -1212,3 +1212,92 @@ footer code {
 .project-access {
   margin: -12px 0 18px;
 }
+.sandbox-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 24px;
+  max-width: 780px;
+}
+.sandbox-intro > svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.sandbox-intro p {
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 13px;
+}
+.sandbox-config {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 24px;
+  padding: 22px;
+}
+.sandbox-config span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.sandbox-config strong {
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.sandbox-steps {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 0 22px 22px;
+  margin: 0;
+}
+.sandbox-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sandbox-steps li > span {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  height: 23px;
+  width: 23px;
+}
+.sandbox-state {
+  font-size: 12px;
+}
+.sandbox-deleted {
+  color: var(--muted);
+}
+.sandbox-in-use {
+  color: var(--green);
+}
+.sandbox-cleanup-pending {
+  color: #e5ba79;
+}
+.sandbox-launch .team-notice {
+  margin: 16px 20px;
+}
+.sandbox-launch .team-notice a {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  text-decoration: underline;
+}
+@media (max-width: 700px) {
+  .sandbox-config {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  .sandbox-config > div:first-child {
+    grid-column: 1/-1;
+  }
+  .sandbox-config strong {
+    font-size: 12px;
+  }
+}

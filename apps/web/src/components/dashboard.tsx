@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { SandboxDashboard } from "./sandbox-dashboard";
 import { BuildHistory, BuildTable, StatusBadge } from "./build-history";
 import { buildDuration, stepState, type Build } from "../lib/builds";
 import { TeamManagement } from "./team-management";
@@ -18,6 +19,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import {
+  Box,
   XCircle,
   Blocks,
   LayoutDashboard,
@@ -78,6 +80,7 @@ const nav = [
   { url: "/projects", title: "Projects", icon: FolderGit2 },
   { url: "/pipelines", title: "Pipelines", icon: GitBranch },
   { url: "/builds", title: "Build history", icon: Terminal },
+  { url: "/sandboxes", title: "Sandboxes", icon: Box },
   { url: "/analytics", title: "Analytics", icon: ChartNoAxesCombined },
   { url: "/team", title: "Team", icon: Users },
   { url: "/settings", title: "Settings", icon: Settings },
@@ -516,6 +519,12 @@ export function Dashboard() {
                 reflect Daytona billing or remaining credits.
               </p>
             </>
+          )}
+          {section === "sandboxes" && (
+            <SandboxDashboard
+              projects={ps}
+              workerState={a?.worker?.state ?? "checking"}
+            />
           )}
           {section === "team" && <TeamManagement projects={ps} />}
           {section === "settings" && (
