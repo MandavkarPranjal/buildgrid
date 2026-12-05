@@ -36,7 +36,7 @@ Submission Date: [SUBMISSION DATE]
 
 Small software teams require dependable feedback about whether a change can be installed, tested, and built. They also need to understand which source revision produced a result, who requested the execution, and what happened when a command failed. Operating a conventional continuous integration installation introduces responsibilities for runner maintenance, access control, scheduling, credentials, and the retention of logs and generated files. BuildGrid addresses this engineering problem through a private continuous integration control plane and disposable cloud execution environments. The project concentrates on a deliberately restricted workflow: approved public GitHub repositories, Bun-based pipelines, project-specific collaboration, and one globally active build.
 
-The implemented system uses a TypeScript monorepo managed through Bun workspaces. A Next.js web application provides authenticated views for projects, build history, pipeline configuration, logs, artifacts, team membership, and analytics. A Hono API applies authorization and accepts validated configuration. PostgreSQL stores application records and also serves as the durable job queue. A separate worker claims queued builds and delegates repository commands to a Daytona sandbox. Better Auth supplies account and session handling, while Drizzle defines the relational schema. The separation between the controller and execution environment allows repository commands to run without receiving the controller's database, authentication, or provider credentials.
+The implemented system uses a TypeScript monorepo managed through Bun workspaces. A Next.js web application provides authenticated views for projects, build history, pipeline configuration, logs, artifacts, team membership, sandbox history, and analytics. The Sandboxes dashboard lets eligible team members queue a build and follow the lifecycle of its temporary execution environment alongside the build result. A Hono API applies authorization and accepts validated configuration. PostgreSQL stores application records and also serves as the durable job queue. A separate worker claims queued builds and delegates repository commands to a Daytona sandbox. Better Auth supplies account and session handling, while Drizzle defines the relational schema. The separation between the controller and execution environment allows repository commands to run without receiving the controller's database, authentication, or provider credentials.
 
 The main design objective is traceability. Before execution, the system resolves a branch to an immutable commit and stores the repository details and pipeline configuration with the build record. Later edits to the project pipeline therefore do not redefine an already queued build. Scheduling combines transactional advisory locking with row selection using SKIP LOCKED, and a separate admission lock protects daily usage checks. Ordered step execution records command outcomes, while persisted logs are delivered through an authorized server-sent event endpoint. Artifact collection applies path and size restrictions, stores files under opaque local names, and records SHA-256 checksums. Cancellation, execution deadlines, worker heartbeats, and reconciliation address the lifecycle of interrupted builds and their sandboxes.
 
@@ -272,7 +272,15 @@ A non-zero step prevents later execution and records failure information. A moni
 
 ![Figure 3.5: Request, claim, execution, and result sequence](assets/sequence.png)
 
-## 3.11 Ethical and reporting considerations
+## 3.11 CI sandbox dashboard and lifecycle
+
+The Sandboxes dashboard gives Owners and Developers a project-level launch control. The selected project must be active, with an approved repository and a saved pipeline. Viewers can inspect the history for their projects. The launch control submits to the existing build endpoint at /api/projects/:id/builds. The resulting build goes through the same commit resolution, duplicate prevention, daily admission checks, and FIFO scheduling as a build launched elsewhere in the application. The worker provisions the Daytona CPU sandbox when it claims the build. If the worker is disabled, the build waits in the queue.
+
+The dashboard refreshes history every five seconds. The authenticated GET /api/sandboxes endpoint returns the latest 100 build records visible through project membership. Each row links to build details and includes the project, execution status, sandbox identifier when available, branch, and commit. The endpoint reads the sandbox identifier from the build and the cleanup timestamp from its most recent attempt. The feature uses existing tables and requires no new migration.
+
+The page displays six lifecycle labels. Queued and Provisioning follow the corresponding build states. In use means an identifier exists while execution remains active. Deleted requires both an identifier and a recorded cleanup timestamp. A terminal build with an identifier and no cleanup timestamp is shown as Cleanup pending. Other records without an identifier appear as Not created. This provides visibility into the controller’s recorded cleanup state, which operators can compare with provider records during recovery.
+
+## 3.12 Ethical and reporting considerations
 
 The report leaves identity and supervisor fields blank for the actual student and guide to complete. Declaration and certificate text are unsigned templates; their inclusion is not verification of authorship or institutional endorsement. No repository secret is reproduced. Cloud experiments are not run as a side effect of report generation, and recorded provider activity is attributed to the installation notes. These choices preserve the distinction between a documented engineering project and evidence requiring a real participant, operator, or signatory.
 
@@ -280,7 +288,7 @@ The report leaves identity and supervisor fields blank for the actual student an
 
 ## 4.1 Dataset and evidence boundary
 
-The analysis covers repository revision 44b57a9a72ba795af4d1824c0f0c7b35284c89c2, reviewed on 18 November 2026. The dataset comprises code, test definitions, and checked-in documentation. It does not include raw provider timing logs, an experiment CSV, screenshots captured during this report, or participant responses. The chapter therefore presents implementation results and attributed verification statements, with numerical performance findings explicitly left unmeasured.
+The analysis covers repository revision 2f3782e5047afa4661076a227bfc1146c89db726, reviewed on 5 December 2026. The dataset comprises code, test definitions, and checked-in documentation. It does not include raw provider timing logs, an experiment CSV, screenshots captured during this report, or participant responses. The chapter therefore presents implementation results and attributed verification statements, with numerical performance findings explicitly left unmeasured.
 
 Three documentary records are particularly relevant. docs/verification.md describes initial local checks before cloud setup. docs/production-readiness.md records a later hardening pass and a larger unit suite. docs/daytona-setup.md records snapshot configuration and one successful runtime build. Their timing and scope differ. Statements that no cloud calls occurred in a local verification pass are compatible with a separately documented cloud demonstration; they should not be collapsed into one experiment.
 
@@ -358,7 +366,13 @@ Recovery treats stale leases conservatively. It removes a known sandbox and mark
 
 Artifact handling contains path restrictions, symlink checks, file-count and size validation, generated host names, and recorded hashes. These are concrete controls. The operations document still identifies a race between discovery and download and notes that SDK buffering precedes final validation. Consequently, the correct finding is a guarded artifact path for reviewed repositories with unresolved adversarial export risks, rather than a general security certification.
 
-## 4.7 Overall result
+## 4.7 Sandbox dashboard evidence
+
+Source inspection at the reviewed revision shows three levels of automated coverage for the sandbox feature. Unit tests exercise lifecycle label derivation. The database integration scenario asserts that the history endpoint exposes recorded sandbox identifiers and a cleanup timestamp and that a project Viewer can read the relevant row. Playwright uses mocked launch and history responses to exercise the queue confirmation, build-detail link, and disabled launch control for a Viewer. The existing dated verification reports describe earlier application checks. These new test definitions document coverage, with no fresh suite or live Daytona launch executed for this update.
+
+A failed or cancelled build can still be shown as Deleted when cleanup is recorded. Conversely, even a successful build can show Cleanup pending when a sandbox identifier exists and deletion remains unconfirmed. Presenting these states separately helps an operator decide whether to investigate a build result or reconcile a provider resource.
+
+## 4.8 Overall result
 
 The available evidence supports describing BuildGrid as a working MVP with a documented local verification history and a narrow live execution demonstration. It does not support comparative claims about cost, speed, availability, or user satisfaction. The result is valuable because its architecture and limits are explicit: the project can be demonstrated and examined, while the work needed to substantiate stronger deployment claims is identifiable.
 
@@ -375,6 +389,8 @@ The available evidence supports describing BuildGrid as a working MVP with a doc
 **Finding 4: Resource controls are explicit but do not establish billing or reliability guarantees.** Admission thresholds, timeouts, leases, sandbox deletion, and reconciliation provide an operational framework. One live successful execution and deletion are documented. That evidence only partially addresses Objective 4 because live cancellation, provider outages, and difficult crash windows remain open checks.
 
 **Finding 5: The evaluation evidence has a clear boundary.** The repository reports local automated checks and a narrow provider demonstration, while retaining production release gates. No repeated benchmark, survey, or authoritative billing dataset is available. Objective 5 is addressed by mapping these evidence levels and identifying the experiments needed to support stronger conclusions.
+
+**Finding 6: Sandbox history makes the cleanup outcome visible alongside build status.** The dashboard distinguishes resource lifecycle from execution outcome. It reuses project permissions and the existing build queue, while the latest attempt’s cleanup timestamp records the controller’s evidence of deletion.
 
 ## 5.2 Conclusion
 
@@ -437,7 +453,7 @@ PostgreSQL Global Development Group. (n.d.). SELECT. PostgreSQL documentation. R
 
 ## Project materials
 
-BuildGrid repository contributors. (2026). BuildGrid [Source code and project documentation, revision 44b57a9a72ba795af4d1824c0f0c7b35284c89c2]. Local repository snapshot. Materials used: README.md; docs/architecture.md; docs/evaluation.md; docs/verification.md; docs/production-readiness.md; docs/daytona-setup.md; docs/operations.md; packages/shared/src/index.ts; packages/db/src/schema.ts; packages/pipeline-engine/src/index.ts; apps/api/src/app.ts; apps/worker/src/; tests/integration.test.ts; tests/e2e/dashboard.spec.ts; scripts/experiments.ts.
+BuildGrid repository contributors. (2026). BuildGrid [Source code and project documentation, revision 2f3782e5047afa4661076a227bfc1146c89db726]. Local repository snapshot. Materials used: README.md; docs/architecture.md; docs/evaluation.md; docs/verification.md; docs/production-readiness.md; docs/daytona-setup.md; docs/operations.md; packages/shared/src/index.ts; packages/db/src/schema.ts; packages/pipeline-engine/src/index.ts; apps/api/src/app.ts; apps/web/src/components/sandbox-dashboard.tsx; apps/web/src/lib/sandboxes.ts; packages/shared/src/sandbox-presentation.test.ts; apps/worker/src/; tests/integration.test.ts; tests/e2e/dashboard.spec.ts; scripts/experiments.ts.
 
 Amity University Online. (n.d.). Project format [User-supplied Word document: PROJECT FORMAT.docx]. Institutional structure and formatting supplied for this report.
 
@@ -451,7 +467,7 @@ Table A.1: Main modules and responsibilities
 
 | Path | Responsibility |
 | --- | --- |
-| apps/web | Next.js interface, API proxy, project/build/team views |
+| apps/web | Next.js interface, API proxy, project/build/team views and sandbox dashboard |
 | apps/api/src/app.ts | Authentication integration, authorization, resource routes, events, analytics |
 | apps/api/src/services/github.ts | Public repository and commit lookup |
 | apps/worker/src/index.ts | Worker loop, enabled-state guard, maintenance orchestration |
@@ -484,7 +500,7 @@ Table A.2: Core records and integrity rules
 
 ## A.3 Important API groups
 
-Read and mutation routes include /api/projects, /api/projects/:id, /api/projects/:id/repository, /api/projects/:id/pipeline, /api/projects/:id/members, and /api/projects/:id/builds. Build-specific routes include /api/builds/:id, /api/builds/:id/cancel, /api/builds/:id/logs, and /api/builds/:id/events. Authorized file retrieval uses /api/artifacts/:id/download, and aggregated project data uses /api/analytics. Health and account routes are /api/health and /api/auth/*. Route availability does not waive authentication or role checks.
+Read and mutation routes include /api/projects, /api/projects/:id, /api/projects/:id/repository, /api/projects/:id/pipeline, /api/projects/:id/members, and /api/projects/:id/builds. Build-specific routes include /api/builds/:id, /api/builds/:id/cancel, /api/builds/:id/logs, and /api/builds/:id/events. Authorized file retrieval uses /api/artifacts/:id/download, and aggregated project data uses /api/analytics. Sandbox history uses /api/sandboxes and sandbox launch uses the existing project build route. Health and account routes are /api/health and /api/auth/*. Route availability does not waive authentication or role checks.
 
 # APPENDIX B: CONFIGURATION AND DEMONSTRATION
 
@@ -526,6 +542,8 @@ bun run dev
 - Add the second registered account as a viewer and demonstrate read access alongside denied build and pipeline mutations.
 - Show strict pipeline validation by attempting an unsupported runtime or an eleven-minute timeout, then restore a valid configuration.
 - Explain repository approval, commit resolution, and the saved configuration snapshot before queueing work.
+- Open Sandboxes as an Owner or Developer and review the selected project and launch requirements. As a Viewer, inspect the project history and verify that the launch control is disabled.
+- Compare build status and sandbox lifecycle in the history, then use the build link to inspect the execution details.
 - Use the isolated mocked integration workflow to explain failure, cleanup, queued cancellation, and stale recovery.
 - If the operator separately enables authorized cloud execution, demonstrate an approved Bun repository and verify the executed SHA and actual sandbox deletion.
 - Explain why logs arrive after command completion and why analytics estimates do not equal billed charges.

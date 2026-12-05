@@ -6,7 +6,7 @@ The report follows the supplied **PROJECT FORMAT.docx**: title page, 500–1,000
 
 - **BuildGrid_Blackbook.docx** — editable submission document.
 - **BuildGrid_Blackbook.pdf** — paginated reading/printing copy.
-- **BuildGrid_Blackbook.md** — editable report source, approximately 8,800 words.
+- **BuildGrid_Blackbook.md** — editable report source, with the CI sandbox dashboard and lifecycle analysis.
 - **assets/** — five original project diagrams and Graphviz sources where applicable.
 - **build.py**, **paginate.py**, **requirements.txt** — document generation and pagination tools.
 - **pagination.json** — page references from the rendered PDF.
@@ -21,7 +21,7 @@ Chapter 1 exceeds the required five pages. Findings are bold, Chapter 3 provides
 
 ## Evidence scope
 
-Based on repository revision `44b57a9a72ba795af4d1824c0f0c7b35284c89c2`, reviewed 18 November 2026. Application test outcomes are attributed to the checked-in verification reports. No fresh application suite, database export, cloud experiment, or user survey was run during report preparation. One historical live Bun execution is described only to the extent recorded in `docs/daytona-setup.md`. Performance and billing measurements are not invented. Diagrams are architecture illustrations, not runtime screenshots.
+Based on repository revision `2f3782e5047afa4661076a227bfc1146c89db726`, reviewed 5 December 2026. Application test outcomes are attributed to the checked-in verification reports. No fresh application suite, database export, cloud experiment, or user survey was run during report preparation. One historical live Bun execution is described only to the extent recorded in `docs/daytona-setup.md`. Performance and billing measurements are not invented. Diagrams are architecture illustrations, not runtime screenshots.
 
 ## Rebuild
 
