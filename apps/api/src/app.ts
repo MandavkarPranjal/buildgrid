@@ -436,3 +436,14 @@ app.get("/api/analytics", async (c) => {
     workerEnabled: env.WORKER_ENABLED === "true",
   });
 });
+
+app.get("/api/sandboxes", async (c) =>
+  c.json(
+    await sql`
+ SELECT b.id AS "buildId",b.project_id AS "projectId",p.name AS "projectName",b.status,b.sandbox_id AS "sandboxId",a.cleaned_at AS "cleanedAt",b.commit_sha AS "commitSha",b.branch,b.created_at AS "createdAt"
+ FROM builds b JOIN projects p ON p.id=b.project_id JOIN project_members m ON m.project_id=b.project_id
+ LEFT JOIN LATERAL (SELECT cleaned_at FROM build_attempts WHERE build_id=b.id ORDER BY started_at DESC LIMIT 1) a ON true
+ WHERE m.user_id=${c.get("userId")} ORDER BY b.created_at DESC LIMIT 100
+`,
+  ),
+);

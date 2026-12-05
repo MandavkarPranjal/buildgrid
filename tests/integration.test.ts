@@ -207,5 +207,23 @@ describe.skipIf(!enabled)("PostgreSQL API and worker integration", () => {
     expect(success.status).toBe("SUCCESS");
     expect(success.exit_code).toBe(0);
     expect(removed).toBe(3);
+    const resources = (await (await request("/sandboxes")).json()) as {
+      buildId: string;
+      sandboxId: string | null;
+      cleanedAt: string | null;
+    }[];
+    expect(resources.find((r) => r.buildId === successId)?.sandboxId).toBe(
+      "success-sandbox",
+    );
+    expect(
+      resources.find((r) => r.buildId === successId)?.cleanedAt,
+    ).toBeTruthy();
+    expect(resources.find((r) => r.buildId === buildId)?.sandboxId).toBe(
+      "mock-sandbox",
+    );
+    const visibleToViewer = (await (
+      await request("/sandboxes", "GET", undefined, otherCookie)
+    ).json()) as { buildId: string }[];
+    expect(visibleToViewer.some((r) => r.buildId === successId)).toBe(true);
   }, 30000);
 });
