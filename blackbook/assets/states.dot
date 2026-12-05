@@ -1,0 +1,3 @@
+digraph G { graph [bgcolor="white", pad="0.25", nodesep="0.35", ranksep="0.5", dpi=180]; node [shape=box, style="rounded,filled", fillcolor="#f3f5f7", color="#46576a", fontname="Liberation Sans", fontsize=13, margin="0.15,0.12"]; edge [color="#46576a", fontname="Liberation Sans", fontsize=10]; rankdir=TB;
+q [label="QUEUED"]; p [label="PROVISIONING"]; r [label="RUNNING"]; c [label="COLLECTING"]; s [label="SUCCESS",fillcolor="#e3eee5"]; f [label="FAILED",fillcolor="#f5e9e9"]; x [label="CANCELLED"]; t [label="TIMED_OUT"];
+q -> p; p -> r; r -> c; c -> s; q -> x; p -> f; r -> f; c -> f; p -> x; r -> x; c -> x; p -> t; r -> t; c -> t; {rank=same; s;f;x;t;} }
